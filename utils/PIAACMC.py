@@ -35,7 +35,7 @@ def load_fpm_csv(path):
 
     pixel_size = float(meta["XY calibration"]) * 1e-6
     height_um = np.array([[float(v) for v in row] for row in rows[header_i + 1:] if row])
-    height_um[height_um < 0.5] = 0.0            # zero the noise floor
+    height_um[height_um < 0.1] = 0.0            # zero the noise floor
     return height_um, pixel_size
 
 
