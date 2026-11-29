@@ -96,7 +96,7 @@ def _clean_header(header, note: str):
     return cleaned
 
 
-def dark_subtract(catalog: dict, outdir="outputs/dark_subtracted") -> list[Path]:
+def dark_subtract(catalog: dict, outdir="magaox_data/dark_subtracted") -> list[Path]:
     """Subtract the mean of the matching dark (by exptime+EM gain) from every
     science/unsat cube -> 3D FITS; mean darks -> 2D FITS. Frames are written
     big-endian through a disk memmap so full cubes never sit in RAM."""
