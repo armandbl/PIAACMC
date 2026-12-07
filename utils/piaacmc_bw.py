@@ -418,6 +418,8 @@ def _plot_observation(star, companion, unocculted, science, sys, separation_ld, 
         floor = 10.0 ** vmin
         img = hp.Field(np.log10(np.maximum(np.asarray(field), floor)), field.grid)
         hp.imshow_field(img, cmap="inferno", grid_units=sr, vmin=vmin, vmax=vmax, ax=ax)
+        # img = hp.Field((np.maximum(np.asarray(field), floor)), field.grid)
+        # hp.imshow_field(img, cmap="inferno", grid_units=sr, ax=ax)
         ax.set_title(title)
         ax.set_xlabel(r"Detector plane [$\lambda/D$]")
         ax.set_ylabel(r"Detector plane [$\lambda/D$]")

@@ -25,6 +25,7 @@ import numpy as np
 from astropy.io import fits
 
 DATADIR = Path(__file__).resolve().parent.parent / "magaox_data"
+OUTDIR = DATADIR / "dark_subtracted"
 
 
 def _read_group(subdirectory: Path) -> dict | None:
@@ -48,7 +49,7 @@ def build_catalog(datadir: Path = DATADIR) -> dict:
     darks: dict = {}
     targets: dict = {}
     for subdirectory in sorted(Path(datadir).iterdir()):
-        if not subdirectory.is_dir():
+        if not subdirectory.is_dir() or subdirectory == OUTDIR:
             continue
         group = _read_group(subdirectory)
         if group is None:
@@ -96,7 +97,7 @@ def _clean_header(header, note: str):
     return cleaned
 
 
-def dark_subtract(catalog: dict, outdir="magaox_data/dark_subtracted") -> list[Path]:
+def dark_subtract(catalog: dict, outdir=OUTDIR) -> list[Path]:
     """Subtract the mean of the matching dark (by exptime+EM gain) from every
     science/unsat cube -> 3D FITS; mean darks -> 2D FITS. Frames are written
     big-endian through a disk memmap so full cubes never sit in RAM."""
