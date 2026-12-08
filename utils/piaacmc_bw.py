@@ -90,15 +90,17 @@ def build_system(filter_spec):
           f"FPM radius = {fpm_radius * 1e6:.2f} um")
 
     focal_grid = hp.make_focal_grid(q=6, num_airy=16, spatial_resolution=spatial_resolution)
-    # FPM focal-plane grid: must capture the full PSF (~16 lambda/D) *and* resolve
-    # the ~4.7 um FPM rings, hence 1500 px over 1000 um (~0.67 um/px).
-    cor_grid = hp.make_pupil_grid(1500, 1000e-6)
+    # FPM focal-plane grid. The FPM passage now goes through hcipy's
+    # `LyotCoronagraph`, which uses the Soummer et al. (2007) "bookkeeping"
+    # trick: only (1 - t) is propagated back to the Lyot plane, and that is
+    # non-zero only over the FPM (radius 0.75 lambda/D ~ 47 um). The grid
+    # therefore only needs to cover the FPM, not the full ~16 lambda/D PSF.
+    # 500 px over 150 um (~0.3 um/px) resolves the ~4.7 um rings well.
+    cor_grid = hp.make_pupil_grid(500, 150e-6)
 
     n_mask = hp.get_refractive_index("IP_DIP")
 
-    prop_piaa1_focal = hp.FraunhoferPropagator(piaa_pupil_grid, cor_grid, focal_length=focal_length)
     prop_piaa1_focal_big = hp.FraunhoferPropagator(piaa_pupil_grid, focal_grid, focal_length=focal_length)
-    prop_fpm_lyot = hp.FraunhoferPropagator(cor_grid, piaa_pupil_grid, focal_length=focal_length)
 
     # Plain-telescope focal plane (before any coronagraph optics), used only
     # for the broadband telescope-PSF diagnostic.
@@ -113,6 +115,18 @@ def build_system(filter_spec):
         hp.make_rotated_aperture(make_magaox_piaa_lyot_stop(), np.deg2rad(245 + 90)), piaa_pupil_grid, 8)
 
     lyot_apodizer = hp.Apodizer(lyot_stop)
+
+    # FPM + propagation to the Lyot plane via the Soummer et al. (2007)
+    # "bookkeeping" trick. The Lyot stop is intentionally left out
+    # (lyot_stop=None): `coronagraph.forward()` returns the collimated beam at
+    # the Lyot plane, and the existing `lyot_apodizer` step applies the stop.
+    coronagraph = hp.coronagraphy.LyotCoronagraph(
+        input_grid=piaa_pupil_grid,
+        focal_plane_mask=fpm_apodizer,
+        lyot_stop=None,
+        focal_length=focal_length,
+        focal_plane_mask_grid=cor_grid,
+    )
 
     detector_grid = hp.make_focal_grid(
         q=4,
@@ -141,9 +155,8 @@ def build_system(filter_spec):
         "prop_LS_piaa1": prop_LS_piaa1,
         "prop_piaa1_piaa0": prop_piaa1_piaa0,
         "prop_piaa0_LS": prop_piaa0_LS,
-        "prop_piaa1_focal": prop_piaa1_focal,
+        "coronagraph": coronagraph,
         "prop_piaa1_focal_big": prop_piaa1_focal_big,
-        "prop_fpm_lyot": prop_fpm_lyot,
         "prop_detector": prop_detector,
         "detector_grid": detector_grid,
         "prop_telescope": prop_telescope,
@@ -186,9 +199,10 @@ def propagate_monochromatic_fields(wavelength, sys, offset=(0.0, 0.0)):
     wf_piaa1 = sys["piaa1"].forward(sys["prop_piaa0_piaa1"].forward(wf_piaa0))
     wf_apodized = sys["prop_piaa1_pupil"].backward(wf_piaa1)
 
-    # FPM and Lyot stop.
-    wf_fpm = sys["fpm_apodizer"].forward(sys["prop_piaa1_focal"].forward(wf_apodized))
-    wf_lyot = sys["prop_fpm_lyot"].forward(wf_fpm)
+    # FPM and Lyot stop. `coronagraph.forward()` applies the Soummer
+    # "bookkeeping" trick and returns the collimated Lyot-plane beam; the Lyot
+    # stop is applied afterwards, exactly as before.
+    wf_lyot = sys["coronagraph"].forward(wf_apodized)
     wf_lyot_stopped = sys["lyot_apodizer"](wf_lyot)
 
     # Inverse PIAA (de-apodize back to a round pupil).
@@ -201,7 +215,6 @@ def propagate_monochromatic_fields(wavelength, sys, offset=(0.0, 0.0)):
     return {
         "wf_pupil": wf_pupil,
         "wf_apodized": wf_apodized,
-        "wf_fpm": wf_fpm,
         "wf_lyot": wf_lyot,
         "wf_lyot_stopped": wf_lyot_stopped,
         "wf_pupil_out": wf_pupil_out,
